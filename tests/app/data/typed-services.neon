@@ -1,0 +1,8 @@
+parameters:
+  syntatis:
+    types:
+      'other-service': 'string'
+      'app.debug': 'bool'
+      'app.config': 'array{dsn: string, retries: int}'
+      'logger': 'Syntatis\Tests\TypedServicesLogger'
+      'Syntatis\Tests\TypedServicesOverriddenService': 'int'

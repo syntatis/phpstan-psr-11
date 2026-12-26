@@ -73,6 +73,20 @@ parameters:
         psr-11: 'Acme\Psr\Container\ContainerInterface'
 ```
 
+For service identifiers that are not class names, or services that return non-object values, you can map the identifier to a type. The type is written using PHPStan's type syntax and can be any valid type, such as `string`, `bool`, `array{dsn: string}`, or a class name:
+
+```yaml
+parameters:
+    syntatis:
+        types:
+            'other-service': 'string'
+            'app.debug': 'bool'
+            'app.config': 'array{dsn: string, retries: int}'
+            'logger': 'Acme\Logger'
+```
+
+Configured types take precedence over class name inference. Identifiers that are not configured and are not class names remain `mixed`. Only identifiers known statically, such as string literals and class constants, can be resolved.
+
 ## Credits
 
 This packaged is based on [phpstan-container-extension](https://packagist.org/packages/phil-nelson/phpstan-container-extension) by [Phil Nelson](https://github.com/phil-nelson).

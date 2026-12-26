@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Syntatis\PHPStan\Psr11;
 
-use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\MethodCall;
-use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\Scope;
+use PHPStan\PhpDoc\TypeStringResolver;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ParametersAcceptorSelector;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicMethodReturnTypeExtension;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use Psr\Container\ContainerInterface;
 
 use function count;
@@ -25,9 +26,17 @@ final class ContainerDynamicReturnTypeResolver implements DynamicMethodReturnTyp
 	/** @phpstan-var class-string<ContainerInterface>|null */
 	private ?string $interface;
 
-	public function __construct(?string $interface = null)
+	/** @var array<string, string> */
+	private array $types;
+
+	private TypeStringResolver $typeStringResolver;
+
+	/** @param array<string, string> $types */
+	public function __construct(TypeStringResolver $typeStringResolver, ?string $interface = null, array $types = [])
 	{
+		$this->typeStringResolver = $typeStringResolver;
 		$this->interface = self::isContainerInterfaceString($interface) ? $interface : null;
+		$this->types = $types;
 	}
 
 	/** @phpstan-assert-if-true class-string<ContainerInterface> $interface */
@@ -53,40 +62,42 @@ final class ContainerDynamicReturnTypeResolver implements DynamicMethodReturnTyp
 	{
 		$args = $methodCall->getArgs();
 		$variants = $reflection->getVariants();
+		$defaultType = ParametersAcceptorSelector::selectFromArgs($scope, $args, $variants)->getReturnType();
 
 		if (count($args) <= 0) {
-			return ParametersAcceptorSelector::selectFromArgs($scope, $args, $variants)->getReturnType();
+			return $defaultType;
 		}
 
-		$firstArgValue = $args[0]->value;
-
-		/**
-		 * Handle the case where the argument is a string that represents a class name.
-		 */
-		if ($firstArgValue instanceof String_) {
-			if ($scope->getType($firstArgValue)->isClassString()->yes()) {
-				return new ObjectType($firstArgValue->value);
-			}
-
-			return ParametersAcceptorSelector::selectFromArgs($scope, $args, $variants)->getReturnType();
-		}
-
-		if (! $firstArgValue instanceof ClassConstFetch) {
-			return ParametersAcceptorSelector::selectFromArgs($scope, $args, $variants)->getReturnType();
-		}
-
-		$argType = $scope->getType($firstArgValue);
+		$argType = $scope->getType($args[0]->value);
+		$resolvedTypes = [];
 
 		foreach ($argType->getConstantStrings() as $constantString) {
-			if ($constantString->isClassString()->yes()) {
-				if ($constantString->getValue() === ContainerInterface::class) {
-					return ParametersAcceptorSelector::selectFromArgs($scope, $args, $variants)->getReturnType();
-				}
-
-				return new ObjectType($constantString->getValue());
-			}
+			$resolvedTypes[] = $this->resolveType($constantString, $defaultType);
 		}
 
-		return $argType;
+		if ($resolvedTypes === []) {
+			return $defaultType;
+		}
+
+		return TypeCombinator::union(...$resolvedTypes);
+	}
+
+	private function resolveType(ConstantStringType $constantString, Type $defaultType): Type
+	{
+		$value = $constantString->getValue();
+
+		if (isset($this->types[$value])) {
+			return $this->typeStringResolver->resolve($this->types[$value]);
+		}
+
+		if (! $constantString->isClassString()->yes()) {
+			return $defaultType;
+		}
+
+		if ($value === ContainerInterface::class) {
+			return $defaultType;
+		}
+
+		return new ObjectType($value);
 	}
 }

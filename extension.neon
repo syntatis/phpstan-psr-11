@@ -3,14 +3,17 @@ services:
     class: Syntatis\PHPStan\Psr11\ContainerDynamicReturnTypeResolver
     arguments:
       interface: %syntatis.psr-11%
+      types: %syntatis.types%
     tags:
       - phpstan.broker.dynamicMethodReturnTypeExtension
 
 parameters:
   syntatis:
     psr-11: null
+    types: []
 
 parametersSchema:
   syntatis: structure([
-    psr-11: schema(string(), nullable())
+    psr-11: schema(string(), nullable()),
+    types: schema(arrayOf(string()))
   ])
